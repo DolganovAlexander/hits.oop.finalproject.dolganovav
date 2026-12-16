@@ -1,0 +1,308 @@
+@page "/"
+@inject CatalogService Catalog
+@inject CartService CartStore
+
+<PageTitle>Каталог одежды — ClothingStore</PageTitle>
+
+<div class="catalog-header">
+    <div>
+        <h1 class="catalog-title">Каталог одежды</h1>
+    </div>
+    @if (products != null)
+    {
+        <span class="catalog-count">@GetItemsCountText(products.Count)</span>
+    }
+</div>
+
+<div class="filter-toolbar">
+    <div class="row g-3 align-items-center">
+        <div class="col-lg-7">
+            <div class="category-pills">
+                <button type="button"
+                        class="category-pill @(selectedType == "All" ? "active" : "")"
+                        @onclick='() => SelectTypeAsync("All")'>
+                    Все товары
+                </button>
+                @foreach (var itemType in CatalogService.ProductTypes)
+                {
+                    <button type="button"
+                            class="category-pill @(selectedType == itemType.Key ? "active" : "")"
+                            @onclick="() => SelectTypeAsync(itemType.Key)">
+                        @itemType.Label
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="d-flex gap-2">
+                <div class="search-input-wrap flex-grow-1">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                    </svg>
+                    <input type="text"
+                           class="form-control search-input"
+                           placeholder="Поиск по названию, цвету..."
+                           @bind="searchTerm"
+                           @bind:event="oninput"
+                           @onkeyup="LoadProductsAsync" />
+                </div>
+                @if (!string.IsNullOrWhiteSpace(searchTerm) || selectedType != "All")
+                {
+                    <button type="button" class="btn-store-outline" @onclick="ResetFilters" title="Сбросить фильтры">
+                        Сбросить
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (products == null)
+{
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        @for (int i = 0; i < 6; i++)
+        {
+            <div class="col">
+                <div class="product-card p-4 placeholder-glow">
+                    <div class="placeholder col-12 rounded mb-3" style="height: 120px;"></div>
+                    <div class="placeholder col-7 mb-2"></div>
+                    <div class="placeholder col-10 mb-3"></div>
+                    <div class="placeholder col-5 mt-auto"></div>
+                </div>
+            </div>
+        }
+    </div>
+}
+else if (!products.Any())
+{
+    <div class="surface-card p-5 text-center">
+        <div class="fw-semibold fs-5 mb-1">Ничего не найдено</div>
+        <p class="text-muted small mb-3">Попробуйте изменить поисковый запрос или выбрать другую категорию.</p>
+        <button class="btn-store-primary" @onclick="ResetFilters">Показать весь каталог</button>
+    </div>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        @foreach (var product in products)
+        {
+            var isRecentlyAdded = recentlyAddedIds.Contains(product.Id);
+            var hasValidImage = !string.IsNullOrWhiteSpace(product.ImageUrl) && !failedImageIds.Contains(product.Id);
+
+            <div class="col">
+                <article class="product-card">
+                    <div class="product-card-visual @(hasValidImage ? "has-photo" : GetVisualClass(product.ProductTypeKey))">
+                        @if (hasValidImage)
+                        {
+                            <img src="@product.ImageUrl"
+                                 alt="@product.Name"
+                                 class="product-card-photo"
+                                 @onerror="() => MarkImageFailed(product.Id)" />
+                            <div class="product-photo-overlay"></div>
+                        }
+
+                        <div class="d-flex justify-content-between align-items-center gap-2 position-relative" style="z-index: 2;">
+                            <span class="product-category-tag">@product.ProductTypeLabel</span>
+                            <span class="product-stock-pill">
+                                <span class="stock-dot @GetStockDotClass(product.StockQuantity)"></span>
+                                @GetStockText(product.StockQuantity)
+                            </span>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2 position-relative" style="z-index: 2;">
+                            <span class="product-size-chip @(hasValidImage ? "on-photo" : "")">Размер: @product.Size</span>
+                        </div>
+
+                        @if (!hasValidImage)
+                        {
+                            <div class="product-visual-icon">
+                                @if (product.ProductTypeKey == "Outerwear")
+                                {
+                                    <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>
+                                        <path d="M12 6v16"/>
+                                    </svg>
+                                }
+                                else if (product.ProductTypeKey == "Footwear")
+                                {
+                                    <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M3 16.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1.5a2.5 2.5 0 0 0-2.1-2.47l-4.4-.73-2.5-3.3a2 2 0 0 0-1.6-.8H7a2 2 0 0 0-2 2v2.3a2 2 0 0 1-2 2Z"/>
+                                        <path d="M3 18h18"/>
+                                    </svg>
+                                }
+                                else
+                                {
+                                    <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>
+                                    </svg>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="product-card-body">
+                        <h2 class="product-title">@product.Name</h2>
+                        <p class="product-desc">@product.Description</p>
+
+                        <div class="product-specs-grid">
+                            <span class="spec-chip">
+                                <span class="color-swatch" style="background: @GetColorHex(product.Color);"></span>
+                                <strong>@product.Color</strong>
+                            </span>
+
+                            @if (product is Outerwear outerwear)
+                            {
+                                <span class="spec-chip">Сезон: <strong>@outerwear.Season</strong></span>
+                                <span class="spec-chip">Влагозащита: <strong>@(outerwear.IsWaterproof ? "Да" : "Нет")</strong></span>
+                            }
+                            else if (product is CasualWear casual)
+                            {
+                                <span class="spec-chip"><strong>@casual.Material</strong></span>
+                            }
+                            else if (product is Footwear footwear)
+                            {
+                                <span class="spec-chip">Подошва: <strong>@footwear.SoleMaterial</strong></span>
+                            }
+                        </div>
+
+                        <div class="product-card-footer">
+                            <div>
+                                <span class="product-price-label">Цена</span>
+                                <span class="product-price">@product.Price.ToString("N0") ₽</span>
+                            </div>
+
+                            <button type="button"
+                                    class="btn-add-cart @(isRecentlyAdded ? "added" : "")"
+                                    disabled="@(product.StockQuantity <= 0)"
+                                    @onclick="() => AddToCartAsync(product)">
+                                @if (product.StockQuantity <= 0)
+                                {
+                                    <span>Нет в наличии</span>
+                                }
+                                else if (isRecentlyAdded)
+                                {
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="20 6 9 17 4 12"/>
+                                    </svg>
+                                    <span>Добавлено</span>
+                                }
+                                else
+                                {
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M12 11v6"/><path d="M9 14h6"/>
+                                    </svg>
+                                    <span>В корзину</span>
+                                }
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(notification))
+{
+    <div class="store-toast" role="status">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"/>
+        </svg>
+        <span>@notification</span>
+        <button type="button" class="btn-close btn-close-white btn-sm ms-2" @onclick="() => notification = null"></button>
+    </div>
+}
+
+@code {
+    private List<Product>? products;
+    private string searchTerm = string.Empty;
+    private string selectedType = "All";
+    private string? notification;
+    private HashSet<int> recentlyAddedIds = new();
+    private HashSet<int> failedImageIds = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProductsAsync();
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        products = await Catalog.SearchProductsAsync(searchTerm, selectedType);
+    }
+
+    private async Task SelectTypeAsync(string typeKey)
+    {
+        selectedType = typeKey;
+        await LoadProductsAsync();
+    }
+
+    private async Task ResetFilters()
+    {
+        searchTerm = string.Empty;
+        selectedType = "All";
+        await LoadProductsAsync();
+    }
+
+    private void MarkImageFailed(int productId)
+    {
+        failedImageIds.Add(productId);
+    }
+
+    private async Task AddToCartAsync(Product product)
+    {
+        CartStore.AddToCart(product);
+        notification = $"«{product.Name}» добавлен в корзину";
+        recentlyAddedIds.Add(product.Id);
+        StateHasChanged();
+
+        await Task.Delay(1400);
+        recentlyAddedIds.Remove(product.Id);
+        StateHasChanged();
+    }
+
+    private static string GetVisualClass(string typeKey) => typeKey switch
+    {
+        "Outerwear" => "visual-outerwear",
+        "Footwear" => "visual-footwear",
+        _ => "visual-casual"
+    };
+
+    private static string GetStockDotClass(int qty) => qty switch
+    {
+        <= 0 => "out-stock",
+        <= 5 => "low-stock",
+        _ => "in-stock"
+    };
+
+    private static string GetStockText(int qty) => qty switch
+    {
+        <= 0 => "Нет в наличии",
+        <= 5 => $"Осталось {qty} шт.",
+        _ => $"В наличии: {qty} шт."
+    };
+
+    private static string GetItemsCountText(int count)
+    {
+        var mod10 = count % 10;
+        var mod100 = count % 100;
+        if (mod10 == 1 && mod100 != 11) return $"{count} модель";
+        if (mod10 is >= 2 and <= 4 && (mod100 < 10 || mod100 >= 20)) return $"{count} модели";
+        return $"{count} моделей";
+    }
+
+    private static string GetColorHex(string colorName)
+    {
+        var c = colorName.ToLowerInvariant();
+        if (c.Contains("белый") && c.Contains("чёрн")) return "linear-gradient(135deg, #ffffff 50%, #1c1c1c 50%)";
+        if (c.Contains("чёрн") || c.Contains("черн")) return "#1c1c1c";
+        if (c.Contains("бел")) return "#ffffff";
+        if (c.Contains("синий")) return "#1e3a5f";
+        if (c.Contains("сер")) return "#9ca3af";
+        if (c.Contains("коричн")) return "#6b4423";
+        if (c.Contains("зелен") || c.Contains("хаки")) return "#3f5e45";
+        if (c.Contains("беж")) return "#d6c7b2";
+        if (c.Contains("красн") || c.Contains("борд")) return "#991b1b";
+        return "#64748b";
+    }
+}

@@ -1,0 +1,140 @@
+@page "/login"
+@inject AccountService Account
+@inject NavigationManager Navigation
+
+<PageTitle>Вход в аккаунт — ClothingStore</PageTitle>
+
+<div class="row justify-content-center py-3">
+    <div class="col-md-6 col-lg-5">
+        <div class="surface-card">
+            <div class="surface-card-header d-flex gap-2">
+                <button type="button"
+                        class="category-pill @(isRegisterMode ? "" : "active")"
+                        @onclick="() => { isRegisterMode = false; errorMessage = null; }">
+                    Вход
+                </button>
+                <button type="button"
+                        class="category-pill @(isRegisterMode ? "active" : "")"
+                        @onclick="() => { isRegisterMode = true; errorMessage = null; }">
+                    Регистрация
+                </button>
+            </div>
+
+            <div class="surface-card-body">
+                @if (!isRegisterMode)
+                {
+                    <h1 class="h4 fw-bold mb-3">Вход в аккаунт</h1>
+                    <div class="p-3 rounded mb-3 small" style="background-color: var(--bg-page); border: 1px solid var(--border-light);">
+                        <div>Покупатель: логин <strong>user</strong>, пароль <strong>user</strong></div>
+                        <div>Админ: логин <strong>admin</strong>, пароль <strong>admin</strong></div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Логин</label>
+                        <input type="text" class="form-control" @bind="loginUsername" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Пароль</label>
+                        <input type="password" class="form-control" @bind="loginPassword" />
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(errorMessage))
+                    {
+                        <div class="alert alert-danger small">@errorMessage</div>
+                    }
+
+                    <button type="button" class="btn-store-primary w-100" @onclick="HandleLogin">
+                        Войти
+                    </button>
+                }
+                else
+                {
+                    <h1 class="h4 fw-bold mb-3">Регистрация</h1>
+
+                    <EditForm Model="registerModel" OnValidSubmit="HandleRegister">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger small" />
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-medium">Логин</label>
+                            <InputText class="form-control" @bind-Value="registerModel.Username" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-medium">Пароль</label>
+                            <InputText type="password" class="form-control" @bind-Value="registerModel.Password" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-medium">Имя и фамилия</label>
+                            <InputText class="form-control" @bind-Value="registerModel.FullName" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-medium">Телефон или Email</label>
+                            <InputText class="form-control" @bind-Value="registerModel.ContactInfo" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-medium">Адрес доставки</label>
+                            <InputTextArea class="form-control" rows="2" @bind-Value="registerModel.DefaultAddress" />
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(errorMessage))
+                        {
+                            <div class="alert alert-danger small">@errorMessage</div>
+                        }
+
+                        <button type="submit" class="btn-store-primary w-100">
+                            Зарегистрироваться и войти
+                        </button>
+                    </EditForm>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    private bool isRegisterMode;
+    private string loginUsername = string.Empty;
+    private string loginPassword = string.Empty;
+    private UserAccount registerModel = new();
+    private string? errorMessage;
+
+    private void HandleLogin()
+    {
+        errorMessage = null;
+        if (Account.Login(loginUsername, loginPassword, out var error))
+        {
+            RedirectAfterAuth();
+        }
+        else
+        {
+            errorMessage = error;
+        }
+    }
+
+    private void HandleRegister()
+    {
+        errorMessage = null;
+        if (Account.Register(registerModel, out var error))
+        {
+            RedirectAfterAuth();
+        }
+        else
+        {
+            errorMessage = error;
+        }
+    }
+
+    private void RedirectAfterAuth()
+    {
+        var target = string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl;
+        Navigation.NavigateTo(target);
+    }
+}

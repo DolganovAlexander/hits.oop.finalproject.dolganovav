@@ -1,0 +1,177 @@
+@page "/cart"
+@inject CartService CartStore
+@inject OrderService OrderService
+@inject AccountService Account
+@inject NavigationManager Navigation
+
+<PageTitle>Корзина — ClothingStore</PageTitle>
+
+<div class="catalog-header">
+    <h1 class="catalog-title">Корзина</h1>
+    @if (CartStore.Items.Any())
+    {
+        <span class="catalog-count">@CartStore.TotalCount шт. на сумму @CartStore.TotalAmount.ToString("N0") ₽</span>
+    }
+</div>
+
+@if (!CartStore.Items.Any())
+{
+    <div class="surface-card p-5 text-center">
+        <div class="fw-semibold fs-5 mb-1">Ваша корзина пока пуста</div>
+        <p class="text-muted small mb-3">Выберите подходящие модели в каталоге одежды.</p>
+        <a class="btn-store-primary d-inline-block" href="">Перейти в каталог</a>
+    </div>
+}
+else
+{
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="surface-card">
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-4">Товар</th>
+                                <th>Цена</th>
+                                <th style="width: 140px;">Количество</th>
+                                <th>Сумма</th>
+                                <th class="pe-4"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in CartStore.Items)
+                            {
+                                <tr>
+                                    <td class="ps-4 py-3">
+                                        <div class="fw-semibold">@item.Product.Name</div>
+                                        <small class="text-muted">@item.Product.GetSpecifications()</small>
+                                    </td>
+                                    <td>@item.Product.Price.ToString("N0") ₽</td>
+                                    <td>
+                                        <div class="input-group input-group-sm">
+                                            <button class="btn btn-outline-secondary"
+                                                    @onclick="() => CartStore.UpdateQuantity(item.Product.Id, item.Quantity - 1)">−</button>
+                                            <span class="input-group-text bg-white fw-medium">@item.Quantity</span>
+                                            <button class="btn btn-outline-secondary"
+                                                    disabled="@(item.Quantity >= item.Product.StockQuantity)"
+                                                    @onclick="() => CartStore.UpdateQuantity(item.Product.Id, item.Quantity + 1)">+</button>
+                                        </div>
+                                    </td>
+                                    <td class="fw-bold">@item.TotalPrice.ToString("N0") ₽</td>
+                                    <td class="pe-4 text-end">
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => CartStore.RemoveFromCart(item.Product.Id)">
+                                            Удалить
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-3 px-4 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 bg-light">
+                    <button class="btn-store-outline btn-sm" @onclick="CartStore.Clear">Очистить корзину</button>
+                    <div class="fs-5 fw-bold">Итого: @CartStore.TotalAmount.ToString("N0") ₽</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="surface-card">
+                <div class="surface-card-header">
+                    Оформление заказа
+                </div>
+                <div class="surface-card-body">
+                    @if (!Account.IsAuthenticated)
+                    {
+                        <div class="alert alert-warning small">
+                            Чтобы оформить заказ, необходимо войти в аккаунт.
+                        </div>
+                        <a class="btn-store-primary w-100 text-center d-block" href="login?returnUrl=%2Fcart">
+                            Войти в аккаунт
+                        </a>
+                    }
+                    else
+                    {
+                        <EditForm Model="orderForm" OnValidSubmit="SubmitOrderAsync">
+                            <DataAnnotationsValidator />
+                            <ValidationSummary class="text-danger small" />
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-medium">Ваше имя</label>
+                                <InputText class="form-control" @bind-Value="orderForm.CustomerName" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-medium">Телефон или Email</label>
+                                <InputText class="form-control" @bind-Value="orderForm.ContactInfo" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-medium">Адрес доставки</label>
+                                <InputTextArea class="form-control" rows="2" @bind-Value="orderForm.ShippingAddress" />
+                            </div>
+
+                            @if (!string.IsNullOrEmpty(errorMessage))
+                            {
+                                <div class="alert alert-danger small">@errorMessage</div>
+                            }
+
+                            <button type="submit" class="btn-store-primary w-100" disabled="@isSubmitting">
+                                @(isSubmitting ? "Оформляем..." : "Подтвердить заказ")
+                            </button>
+                        </EditForm>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private Order orderForm = new();
+    private bool isSubmitting;
+    private string? errorMessage;
+
+    protected override void OnInitialized()
+    {
+        if (Account.IsAuthenticated && Account.CurrentUser != null)
+        {
+            orderForm.CustomerName = Account.CurrentUser.FullName;
+            orderForm.ContactInfo = Account.CurrentUser.ContactInfo;
+            orderForm.ShippingAddress = Account.CurrentUser.DefaultAddress;
+        }
+    }
+
+    private async Task SubmitOrderAsync()
+    {
+        if (!Account.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login?returnUrl=%2Fcart");
+            return;
+        }
+
+        errorMessage = null;
+        isSubmitting = true;
+
+        try
+        {
+            await OrderService.CreateOrderAsync(
+                orderForm.CustomerName,
+                orderForm.ContactInfo,
+                orderForm.ShippingAddress,
+                CartStore.Items);
+
+            CartStore.Clear();
+            Navigation.NavigateTo("/orders");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка при оформлении заказа: {ex.Message}";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

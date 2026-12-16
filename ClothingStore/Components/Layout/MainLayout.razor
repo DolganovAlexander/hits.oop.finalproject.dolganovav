@@ -1,0 +1,31 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject CartService CartStore
+
+<div class="d-flex flex-column min-vh-100">
+    <header>
+        <NavMenu />
+    </header>
+
+    <main class="container my-4 flex-grow-1">
+        @Body
+    </main>
+</div>
+
+<div id="blazor-error-ui">
+    Произошла ошибка.
+    <a href="" class="reload">Обновить</a>
+    <a class="dismiss">🗙</a>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        CartStore.OnChange += StateHasChanged;
+    }
+
+    public void Dispose()
+    {
+        CartStore.OnChange -= StateHasChanged;
+    }
+}

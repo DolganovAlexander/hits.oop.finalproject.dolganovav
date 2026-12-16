@@ -1,0 +1,280 @@
+@page "/admin/products"
+@using Microsoft.AspNetCore.Hosting
+@inject AccountService Account
+@inject CatalogService Catalog
+@inject IWebHostEnvironment Env
+
+<PageTitle>Добавление товара — ClothingStore</PageTitle>
+
+@if (!Account.IsAdmin)
+{
+    <div class="surface-card p-4">
+        <div class="alert alert-danger mb-3">
+            Доступ разрешён только администратору (логин: <strong>admin</strong>, пароль: <strong>admin</strong>).
+        </div>
+        <a class="btn-store-primary d-inline-block" href="login?returnUrl=%2Fadmin%2Fproducts">Войти как администратор</a>
+    </div>
+}
+else
+{
+    <div class="catalog-header">
+        <h1 class="catalog-title">Добавление товара</h1>
+    </div>
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success">@successMessage</div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+
+    <div class="row">
+        <div class="col-lg-7">
+            <div class="surface-card">
+                <div class="surface-card-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Тип товара (класс и категория)</label>
+                        <select class="form-select" @bind="productType">
+                            @foreach (var itemType in CatalogService.ProductTypes)
+                            {
+                                <option value="@itemType.Key">@itemType.Label (@itemType.Key)</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Название</label>
+                        <input type="text" class="form-control" @bind="name" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Описание</label>
+                        <textarea class="form-control" rows="2" @bind="description"></textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Фотография товара (необязательно)</label>
+                        <div class="d-flex flex-column gap-2">
+                            <InputFile class="form-control" OnChange="HandleFileSelectedAsync" accept=".jpg,.jpeg,.png,.webp,.gif" />
+                            <input type="text"
+                                   class="form-control"
+                                   placeholder="Или вставьте ссылку на изображение (https://...)"
+                                   @bind="imageUrlInput"
+                                   @bind:event="oninput" />
+                        </div>
+                        <div class="form-text">
+                            Если фото не выбрано и ссылка не указана, в каталоге будет показана стандартная карточка-заглушка.
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(EffectiveImageUrl))
+                        {
+                            <div class="mt-2 d-flex align-items-center gap-3 p-2 rounded border bg-light">
+                                <img src="@EffectiveImageUrl"
+                                     alt="Предпросмотр"
+                                     style="width: 72px; height: 72px; object-fit: cover; border-radius: 8px;" />
+                                <div class="small text-muted flex-grow-1 text-truncate">
+                                    @(uploadedImagePath != null ? "Загруженный файл готов к сохранению" : imageUrlInput)
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ClearPhoto">
+                                    Убрать фото
+                                </button>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-medium">Цена (₽)</label>
+                            <input type="number" step="0.01" class="form-control" @bind="price" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-medium">Размер</label>
+                            <input type="text" class="form-control" @bind="size" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-medium">Цвет</label>
+                            <input type="text" class="form-control" @bind="color" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Количество на складе</label>
+                        <input type="number" class="form-control" @bind="stockQuantity" />
+                    </div>
+
+                    @if (productType == "Outerwear")
+                    {
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-medium">Сезон</label>
+                                <input type="text" class="form-control" @bind="season" />
+                            </div>
+                            <div class="col-md-6 d-flex align-items-end">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="waterproofCheck" @bind="isWaterproof" />
+                                    <label class="form-check-label" for="waterproofCheck">Влагозащита</label>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                    else if (productType == "CasualWear")
+                    {
+                        <div class="mb-3">
+                            <label class="form-label small fw-medium">Материал</label>
+                            <input type="text" class="form-control" @bind="material" />
+                        </div>
+                    }
+                    else if (productType == "Footwear")
+                    {
+                        <div class="mb-3">
+                            <label class="form-label small fw-medium">Материал подошвы</label>
+                            <input type="text" class="form-control" @bind="soleMaterial" />
+                        </div>
+                    }
+
+                    <button type="button" class="btn-store-primary" @onclick="SaveProductAsync" disabled="@isUploading">
+                        @(isUploading ? "Загрузка фото..." : "Добавить товар в каталог")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const long MaxFileSize = 5 * 1024 * 1024
+
+    private string productType = "CasualWear";
+    private string name = string.Empty;
+    private string description = string.Empty;
+    private decimal price = 2990m;
+    private string size = "L";
+    private string color = "Чёрный";
+    private int stockQuantity = 10;
+    private string season = "Демисезон";
+    private bool isWaterproof;
+    private string material = "Хлопок 100%";
+    private string soleMaterial = "Резина";
+
+    private string imageUrlInput = string.Empty;
+    private string? uploadedImagePath;
+    private bool isUploading;
+
+    private string? successMessage;
+    private string? errorMessage;
+
+    private string? EffectiveImageUrl =>
+        !string.IsNullOrWhiteSpace(uploadedImagePath)
+            ? uploadedImagePath
+            : (!string.IsNullOrWhiteSpace(imageUrlInput) ? imageUrlInput.Trim() : null);
+
+    private async Task HandleFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        errorMessage = null;
+        var file = e.File;
+        if (file == null) return;
+
+        if (file.Size > MaxFileSize)
+        {
+            errorMessage = "Размер файла не должен превышать 5 МБ.";
+            return;
+        }
+
+        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+        var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp", ".gif" };
+        if (!allowedExtensions.Contains(ext))
+        {
+            errorMessage = "Поддерживаются только изображения форматов JPG, PNG, WEBP или GIF.";
+            return;
+        }
+
+        isUploading = true;
+        try
+        {
+            var webRoot = string.IsNullOrWhiteSpace(Env.WebRootPath)
+                ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot")
+                : Env.WebRootPath;
+
+            var uploadsFolder = Path.Combine(webRoot, "images", "products");
+            Directory.CreateDirectory(uploadsFolder);
+
+            var fileName = $"{Guid.NewGuid():N}{ext}";
+            var filePath = Path.Combine(uploadsFolder, fileName);
+
+            await using var stream = file.OpenReadStream(MaxFileSize);
+            await using var fileStream = new FileStream(filePath, FileMode.Create);
+            await stream.CopyToAsync(fileStream);
+
+            uploadedImagePath = $"/images/products/{fileName}";
+            imageUrlInput = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Не удалось загрузить файл: {ex.Message}";
+        }
+        finally
+        {
+            isUploading = false;
+        }
+    }
+
+    private void ClearPhoto()
+    {
+        uploadedImagePath = null;
+        imageUrlInput = string.Empty;
+    }
+
+    private async Task SaveProductAsync()
+    {
+        successMessage = null;
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            errorMessage = "Укажите название товара.";
+            return;
+        }
+
+        if (price <= 0)
+        {
+            errorMessage = "Цена должна быть больше нуля.";
+            return;
+        }
+
+        Product newProduct = productType switch
+        {
+            "Outerwear" => new Outerwear
+            {
+                Season = string.IsNullOrWhiteSpace(season) ? "Демисезон" : season.Trim(),
+                IsWaterproof = isWaterproof
+            },
+            "Footwear" => new Footwear
+            {
+                SoleMaterial = string.IsNullOrWhiteSpace(soleMaterial) ? "Резина" : soleMaterial.Trim()
+            },
+            _ => new CasualWear
+            {
+                Material = string.IsNullOrWhiteSpace(material) ? "Хлопок 100%" : material.Trim()
+            }
+        };
+
+        newProduct.Name = name.Trim();
+        newProduct.Description = description.Trim();
+        newProduct.Price = price;
+        newProduct.Size = size.Trim();
+        newProduct.Color = color.Trim();
+        newProduct.StockQuantity = Math.Max(0, stockQuantity);
+        newProduct.ImageUrl = EffectiveImageUrl;
+
+        await Catalog.AddProductAsync(newProduct);
+
+        successMessage = $"Товар «{newProduct.Name}» ({newProduct.ProductTypeLabel}) добавлен в базу данных.";
+        name = string.Empty;
+        description = string.Empty;
+        uploadedImagePath = null;
+        imageUrlInput = string.Empty;
+    }
+}

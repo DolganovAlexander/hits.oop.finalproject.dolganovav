@@ -1,0 +1,131 @@
+@page "/orders"
+@implements IDisposable
+@inject OrderService OrderService
+@inject AccountService Account
+
+<PageTitle>Заказы — ClothingStore</PageTitle>
+
+<div class="catalog-header">
+    <h1 class="catalog-title">История заказов</h1>
+    <button class="btn-store-outline btn-sm" @onclick="LoadOrdersAsync">Обновить</button>
+</div>
+
+@if (orders == null)
+{
+    <p class="text-muted">Загрузка заказов...</p>
+}
+else if (!orders.Any())
+{
+    <div class="surface-card p-5 text-center">
+        <div class="fw-semibold fs-5 mb-1">Заказов пока нет</div>
+        <p class="text-muted small mb-3">Оформите первый заказ через каталог и корзину.</p>
+        <a class="btn-store-primary d-inline-block" href="">Перейти в каталог</a>
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var order in orders)
+        {
+            <div class="surface-card">
+                <div class="surface-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <span class="fw-bold">Заказ #@order.Id</span>
+                        <span class="text-muted small ms-2">от @order.CreatedAt.ToString("dd.MM.yyyy HH:mm")</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge rounded-pill @GetStatusBadgeClass(order.Status)">@GetStatusLabel(order.Status)</span>
+                        @if (Account.IsAdmin)
+                        {
+                            <select class="form-select form-select-sm"
+                                    style="width: auto;"
+                                    value="@order.Status"
+                                    @onchange="(e) => ChangeStatusAsync(order.Id, e)">
+                                @foreach (var status in Enum.GetValues<OrderStatus>())
+                                {
+                                    <option value="@status">@GetStatusLabel(status)</option>
+                                }
+                            </select>
+                        }
+                    </div>
+                </div>
+                <div class="surface-card-body">
+                    <div class="row mb-3 small text-muted">
+                        <div class="col-md-4"><strong>Покупатель:</strong> @order.CustomerName</div>
+                        <div class="col-md-4"><strong>Контакты:</strong> @order.ContactInfo</div>
+                        <div class="col-md-4"><strong>Адрес:</strong> @order.ShippingAddress</div>
+                    </div>
+                    <ul class="list-group list-group-flush mb-3">
+                        @foreach (var item in order.Items)
+                        {
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span>@item.ProductNameSnapshot &times; @item.Quantity шт.</span>
+                                <span class="fw-medium">@item.Subtotal.ToString("N0") ₽</span>
+                            </li>
+                        }
+                    </ul>
+                    <div class="text-end fs-5 fw-bold">
+                        Итого: @order.TotalAmount.ToString("N0") ₽
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<Order>? orders;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Account.OnChange += HandleAccountChanged;
+        await LoadOrdersAsync();
+    }
+
+    private void HandleAccountChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadOrdersAsync()
+    {
+        orders = await OrderService.GetOrdersAsync();
+    }
+
+    private async Task ChangeStatusAsync(int orderId, ChangeEventArgs e)
+    {
+        if (!Account.IsAdmin)
+            return;
+
+        if (Enum.TryParse<OrderStatus>(e.Value?.ToString(), out var newStatus))
+        {
+            await OrderService.UpdateOrderStatusAsync(orderId, newStatus);
+            await LoadOrdersAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        Account.OnChange -= HandleAccountChanged;
+    }
+
+    private string GetStatusLabel(OrderStatus status) => status switch
+    {
+        OrderStatus.New => "Новый",
+        OrderStatus.Processing => "В обработке",
+        OrderStatus.Shipped => "Отправлен",
+        OrderStatus.Completed => "Выполнен",
+        OrderStatus.Cancelled => "Отменён",
+        _ => status.ToString()
+    };
+
+    private string GetStatusBadgeClass(OrderStatus status) => status switch
+    {
+        OrderStatus.New => "bg-info text-dark",
+        OrderStatus.Processing => "bg-warning text-dark",
+        OrderStatus.Shipped => "bg-primary",
+        OrderStatus.Completed => "bg-success",
+        OrderStatus.Cancelled => "bg-danger",
+        _ => "bg-secondary"
+    };
+}

@@ -1,0 +1,69 @@
+@implements IDisposable
+@inject CartService CartStore
+@inject AccountService Account
+@inject NavigationManager Navigation
+
+<nav class="store-navbar">
+    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-4">
+            <a class="store-brand" href="">
+                <span class="store-brand-dot"></span>
+                ClothingStore
+            </a>
+
+            <div class="d-flex align-items-center gap-1">
+                <NavLink class="store-nav-link" href="" Match="NavLinkMatch.All">Каталог</NavLink>
+                <NavLink class="store-nav-link" href="orders">Заказы</NavLink>
+                @if (Account.IsAdmin)
+                {
+                    <NavLink class="store-nav-link admin-link" href="admin/products">+ Товар</NavLink>
+                }
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <NavLink class="btn-store-outline d-inline-flex align-items-center gap-2" href="cart">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>
+                </svg>
+                <span>Корзина</span>
+                @if (CartStore.TotalCount > 0)
+                {
+                    <span class="badge rounded-pill bg-dark text-white">@CartStore.TotalCount</span>
+                }
+            </NavLink>
+
+            @if (Account.IsAuthenticated)
+            {
+                <div class="d-flex align-items-center gap-2 ms-1 ps-2 border-start">
+                    <span class="small fw-medium text-secondary d-none d-sm-inline">@Account.CurrentUser!.FullName</span>
+                    <button class="btn-store-outline btn-sm" @onclick="LogoutAndGoHome">Выйти</button>
+                </div>
+            }
+            else
+            {
+                <NavLink class="btn-store-primary" href="login">Войти</NavLink>
+            }
+        </div>
+    </div>
+</nav>
+
+@code {
+    protected override void OnInitialized()
+    {
+        CartStore.OnChange += StateHasChanged;
+        Account.OnChange += StateHasChanged;
+    }
+
+    private void LogoutAndGoHome()
+    {
+        Account.Logout();
+        Navigation.NavigateTo("/");
+    }
+
+    public void Dispose()
+    {
+        CartStore.OnChange -= StateHasChanged;
+        Account.OnChange -= StateHasChanged;
+    }
+}
